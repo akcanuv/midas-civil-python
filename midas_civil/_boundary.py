@@ -28,8 +28,10 @@ class Boundary:
         if cls.Support.sups!=[]: cls.Support.create()
         if cls.ElasticLink.links!=[]: cls.ElasticLink.create()
         if cls.RigidLink.links!=[]: cls.RigidLink.create()
-        if cls.MLFC.func!=[]: cls.RigidLink.create()
+        if cls.MLFC.func!=[]: cls.MLFC.create()
         if cls.PointSpring.springs!=[]: cls.PointSpring.create()
+        if cls.GeneralSpringType.data!=[]: cls.GeneralSpringType.create()
+        if cls.GeneralSpring.data!=[]: cls.GeneralSpring.create()
 
     
     @classmethod
@@ -40,6 +42,8 @@ class Boundary:
         cls.RigidLink.delete()
         cls.MLFC.delete()
         cls.PointSpring.delete()
+        cls.GeneralSpringType.delete()
+        cls.GeneralSpring.delete()
 
     @classmethod
     def clear(cls):
@@ -49,6 +53,8 @@ class Boundary:
         cls.RigidLink.clear()
         cls.MLFC.clear()
         cls.PointSpring.clear()
+        cls.GeneralSpringType.clear()
+        cls.GeneralSpring.clear()
 
     @classmethod
     def sync(cls):
@@ -58,6 +64,8 @@ class Boundary:
         cls.RigidLink.sync()
         cls.MLFC.sync()
         cls.PointSpring.sync()
+        cls.GeneralSpringType.sync()
+        cls.GeneralSpring.sync()
 
 
     class Support:
@@ -637,8 +645,9 @@ class Boundary:
         
         @classmethod
         def sync(cls):
-            
-            cls.links = []
+
+            cls.func = []
+            cls._id = []
             a = cls.get()
             if a != {'message': ''}:
                 for i in a['MLFC'].keys():
@@ -661,9 +670,10 @@ class Boundary:
         @classmethod
         def clear(cls):
             """
-            Deletes all func from the database and resets the class.
+            Clears all func from Python.
             """
-            cls.links = []
+            cls.func = []
+            cls._id = []
 
 #--------------------------------------------------------------------------------------------------------------------------------------
 
@@ -884,3 +894,398 @@ class Boundary:
             Deletes all point springs from the database and resets the class.
             """
             cls.springs = []
+
+
+    #--------------------------------  General Spring Type Definition  --------------------------------------------------
+
+    class GeneralSpringType:
+        """Creates general spring type definitions and converts to JSON format.
+        Example: Boundary.GeneralSpringType("GS_Type1", stiffness=[1,0,0,0,0,0,...], use_stiffness=True)
+        """
+        data = []
+        ids = []
+
+        def __init__(self, name: str, stiffness: list = None, mass: list = None, damping: list = None,
+                     use_stiffness: bool = False, use_mass: bool = False, use_damping: bool = False, id=None):
+            """
+            General Spring Type constructor.
+
+            Parameters:
+                name (str): General spring name (Required)
+                stiffness (list, optional): Stiffness matrix - 21 values for 6x6 symmetric matrix. Defaults to zeros.
+                mass (list, optional): Mass matrix - 21 values for 6x6 symmetric matrix. Defaults to zeros.
+                damping (list, optional): Damping matrix - 21 values for 6x6 symmetric matrix. Defaults to zeros.
+                use_stiffness (bool, optional): Enable stiffness matrix. Defaults to False
+                use_mass (bool, optional): Enable mass matrix. Defaults to False
+                use_damping (bool, optional): Enable damping matrix. Defaults to False
+                id (int, optional): Spring type ID. Defaults to auto-generated
+
+            Matrix Index Mapping (21 values for 6x6 symmetric matrix):
+                Index 0-5: Diagonal (1,1), (2,2), (3,3), (4,4), (5,5), (6,6)
+                Index 6-10: Row 1 off-diagonal (1,2), (1,3), (1,4), (1,5), (1,6)
+                Index 11-14: Row 2 off-diagonal (2,3), (2,4), (2,5), (2,6)
+                Index 15-17: Row 3 off-diagonal (3,4), (3,5), (3,6)
+                Index 18-19: Row 4 off-diagonal (4,5), (4,6)
+                Index 20: Row 5 off-diagonal (5,6)
+
+            Examples:
+                # Create a simple stiffness-only general spring type
+                Boundary.GeneralSpringType("GS_Stiff", stiffness=[1000]*21, use_stiffness=True)
+
+                # Create with all matrices enabled
+                Boundary.GeneralSpringType("GS_Full", stiffness=[1000]*21, mass=[100]*21, damping=[10]*21,
+                                           use_stiffness=True, use_mass=True, use_damping=True)
+            """
+
+            # Initialize matrices with 21 zeros if not provided
+            if stiffness is None:
+                stiffness = [0] * 21
+            if mass is None:
+                mass = [0] * 21
+            if damping is None:
+                damping = [0] * 21
+
+            # Ensure matrices have exactly 21 values
+            if len(stiffness) < 21:
+                stiffness = stiffness + [0] * (21 - len(stiffness))
+            if len(mass) < 21:
+                mass = mass + [0] * (21 - len(mass))
+            if len(damping) < 21:
+                damping = damping + [0] * (21 - len(damping))
+
+            self.NAME = name
+            self.SPRING = stiffness[:21]
+            self.MASS = mass[:21]
+            self.DAMPING = damping[:21]
+            self.OPT_STIFFNESS = use_stiffness
+            self.OPT_MASS = use_mass
+            self.OPT_DAMPING = use_damping
+
+            # ID management
+            if id is None:
+                if Boundary.GeneralSpringType.ids == []:
+                    self.ID = 1
+                else:
+                    self.ID = max(Boundary.GeneralSpringType.ids) + 1
+            else:
+                self.ID = id
+
+            Boundary.GeneralSpringType.ids.append(self.ID)
+            Boundary.GeneralSpringType.data.append(self)
+
+        @classmethod
+        def json(cls):
+            json_data = {"Assign": {}}
+            for gs in cls.data:
+                item_data = {
+                    "NAME": gs.NAME,
+                    "OPT_STIFFNESS": gs.OPT_STIFFNESS,
+                    "OPT_MASS": gs.OPT_MASS,
+                    "OPT_DAMPING": gs.OPT_DAMPING
+                }
+                if gs.OPT_STIFFNESS:
+                    item_data["SPRING"] = gs.SPRING
+                if gs.OPT_MASS:
+                    item_data["MASS"] = gs.MASS
+                if gs.OPT_DAMPING:
+                    item_data["DAMPING"] = gs.DAMPING
+
+                json_data["Assign"][gs.ID] = item_data
+            return json_data
+
+        @classmethod
+        def create(cls):
+            MidasAPI("PUT", "/db/GSTP", cls.json())
+
+        @classmethod
+        def get(cls):
+            return MidasAPI("GET", "/db/GSTP")
+
+        @classmethod
+        def delete(cls):
+            cls.clear()
+            return MidasAPI("DELETE", "/db/GSTP")
+
+        @classmethod
+        def clear(cls):
+            cls.data = []
+            cls.ids = []
+
+        @classmethod
+        def sync(cls):
+            cls.data = []
+            cls.ids = []
+            a = cls.get()
+            if a != {'message': ''}:
+                for gs_id, gs_data in a.get('GSTP', {}).items():
+                    Boundary.GeneralSpringType(
+                        gs_data.get('NAME', ''),
+                        gs_data.get('SPRING', [0] * 21),
+                        gs_data.get('MASS', [0] * 21),
+                        gs_data.get('DAMPING', [0] * 21),
+                        gs_data.get('OPT_STIFFNESS', False),
+                        gs_data.get('OPT_MASS', False),
+                        gs_data.get('OPT_DAMPING', False),
+                        int(gs_id)
+                    )
+
+
+    #--------------------------------  General Spring Assignment  --------------------------------------------------
+
+    class GeneralSpring:
+        """Assigns general spring supports to nodes and converts to JSON format.
+        Example: Boundary.GeneralSpring(14, "GS_Stiff", group="Service")
+        """
+        data = []
+        ids = []
+
+        def __init__(self, node: int, type_name: str, group: str = "", id=None):
+            """
+            General Spring Assignment constructor.
+
+            Parameters:
+                node (int): Node ID where general spring is applied (Required)
+                type_name (str): Name of predefined general spring type (Required)
+                group (str, optional): Boundary group name. Defaults to ""
+                id (int, optional): Assignment ID. Defaults to auto-generated
+
+            Examples:
+                # Assign a general spring type to a node
+                Boundary.GeneralSpring(14, "GS_Stiff")
+
+                # Assign with a boundary group
+                Boundary.GeneralSpring(14, "GS_Stiff", group="Service")
+            """
+
+            # Check if group exists, create if not
+            if group != "":
+                chk = 0
+                a = [v['NAME'] for v in Group.Boundary.json()["Assign"].values()]
+                if group in a:
+                    chk = 1
+                if chk == 0:
+                    Group.Boundary(group)
+
+            self.NODE = node
+            self.TYPE_NAME = type_name
+            self.GROUP_NAME = group
+
+            # ID management
+            if id is None:
+                if Boundary.GeneralSpring.ids == []:
+                    self.ID = 1
+                else:
+                    self.ID = max(Boundary.GeneralSpring.ids) + 1
+            else:
+                self.ID = id
+
+            Boundary.GeneralSpring.ids.append(self.ID)
+            Boundary.GeneralSpring.data.append(self)
+
+        @classmethod
+        def json(cls):
+            json_data = {"Assign": {}}
+            for gs in cls.data:
+                if gs.NODE not in json_data["Assign"]:
+                    json_data["Assign"][gs.NODE] = {"ITEMS": []}
+
+                json_data["Assign"][gs.NODE]["ITEMS"].append({
+                    "ID": gs.ID,
+                    "GROUP_NAME": gs.GROUP_NAME,
+                    "TYPE_NAME": gs.TYPE_NAME
+                })
+            return json_data
+
+        @classmethod
+        def create(cls):
+            MidasAPI("PUT", "/db/GSPR", cls.json())
+
+        @classmethod
+        def get(cls):
+            return MidasAPI("GET", "/db/GSPR")
+
+        @classmethod
+        def delete(cls):
+            cls.clear()
+            return MidasAPI("DELETE", "/db/GSPR")
+
+        @classmethod
+        def clear(cls):
+            cls.data = []
+            cls.ids = []
+
+        @classmethod
+        def sync(cls):
+            cls.data = []
+            cls.ids = []
+            a = cls.get()
+            if a != {'message': ''}:
+                for node_id, node_data in a.get('GSPR', {}).items():
+                    for item in node_data.get('ITEMS', []):
+                        Boundary.GeneralSpring(
+                            int(node_id),
+                            item.get('TYPE_NAME', ''),
+                            item.get('GROUP_NAME', ''),
+                            item.get('ID', 1)
+                        )
+
+
+    #--------------------------------  Surface Spring (Operation Endpoint)  --------------------------------------------------
+
+    class SurfaceSpring:
+        """Creates surface springs that are converted to point springs or elastic links.
+        This is an operation endpoint (/ope/SSPS) - POST only, no GET/DELETE/sync.
+        Example: Boundary.SurfaceSpring.to_point_spring([1,2,3], "PLANAR", "LINEAR", stiffness=[1000,2000,3000])
+        """
+
+        @staticmethod
+        def to_point_spring(elements: list, element_type: str, boundary_type: str,
+                           group: str = "", face: int = None, width: float = None,
+                           stiffness: list = None, subgrade: float = None,
+                           direction: int = 0, phi: float = None,
+                           damping: bool = False, damp_values: list = None):
+            """
+            Converts surface spring to point springs.
+
+            Parameters:
+                elements (list): List of element IDs (Required)
+                element_type (str): Element type - "FRAME", "PLANAR", "SOLID_FACE", "SOLID_NODE" (Required)
+                boundary_type (str): Boundary type - "LINEAR", "COMP", "TENS", "MULTI" (Required)
+                group (str, optional): Boundary group name. Defaults to ""
+                face (int, optional): Face number 1-6 for SOLID_FACE type. Defaults to None
+                width (float, optional): Width for FRAME type. Defaults to None
+                stiffness (list, optional): Stiffness [Kx, Ky, Kz] for LINEAR/MULTI types. Defaults to None
+                subgrade (float, optional): Modulus of subgrade reaction for COMP/TENS types. Defaults to None
+                direction (int, optional): Direction 0-7 (0=Normal+, 1=Normal-, 2-7=UCS directions). Defaults to 0
+                phi (float, optional): Limit strength for MULTI type. Defaults to None
+                damping (bool, optional): Enable damping. Defaults to False
+                damp_values (list, optional): Damping values [Cx, Cy, Cz]. Defaults to None
+
+            Examples:
+                # Linear point spring on planar elements
+                Boundary.SurfaceSpring.to_point_spring([1,2,3], "PLANAR", "LINEAR",
+                    stiffness=[1000, 2000, 3000], damping=True, damp_values=[1, 2, 3])
+
+                # Compression-only spring on solid face
+                Boundary.SurfaceSpring.to_point_spring([71,72,73], "SOLID_FACE", "COMP",
+                    face=1, direction=0, subgrade=500)
+
+                # Frame elements with width
+                Boundary.SurfaceSpring.to_point_spring([61,62,63], "FRAME", "LINEAR",
+                    width=10, stiffness=[1000, 2000, 3000])
+            """
+
+            # Validate element type
+            if element_type not in ("FRAME", "PLANAR", "SOLID_FACE", "SOLID_NODE"):
+                element_type = "PLANAR"
+
+            # Validate boundary type
+            if boundary_type not in ("LINEAR", "COMP", "TENS", "MULTI"):
+                boundary_type = "LINEAR"
+
+            # Build the JSON payload
+            argument = {
+                "CONVERT_TO": "POINT_SPRING",
+                "GROUP_NAME": group,
+                "NODE_ELEMS": {"KEYS": elements},
+                "ELEMENT": {"TYPE": element_type},
+                "BOUNDARY": {"TYPE": boundary_type}
+            }
+
+            # Add element type-specific parameters
+            if element_type == "FRAME" and width is not None:
+                argument["ELEMENT"]["WIDTH"] = width
+            if element_type == "SOLID_FACE" and face is not None:
+                argument["ELEMENT"]["FACE"] = face
+
+            # Add boundary type-specific parameters
+            if boundary_type == "LINEAR":
+                if stiffness:
+                    argument["BOUNDARY"]["STIFF"] = stiffness
+                argument["BOUNDARY"]["bDAMP"] = damping
+                if damping and damp_values:
+                    argument["BOUNDARY"]["DAMP"] = damp_values
+
+            elif boundary_type in ("COMP", "TENS"):
+                argument["BOUNDARY"]["DIR"] = direction
+                if subgrade is not None:
+                    argument["BOUNDARY"]["SUBGRADE"] = subgrade
+
+            elif boundary_type == "MULTI":
+                if stiffness:
+                    argument["BOUNDARY"]["STIFF"] = stiffness
+                if phi is not None:
+                    argument["BOUNDARY"]["PHU"] = phi
+                argument["BOUNDARY"]["bDAMP"] = damping
+                if damping and damp_values:
+                    argument["BOUNDARY"]["DAMP"] = damp_values
+
+            return MidasAPI("POST", "/ope/SSPS", {"Argument": argument})
+
+        @staticmethod
+        def to_elastic_link(elements: list, element_type: str, boundary_type: str,
+                           direction: int, subgrade: float, length: float,
+                           group: str = "", face: int = None, width: float = None,
+                           phi: float = None):
+            """
+            Converts surface spring to elastic links.
+
+            Parameters:
+                elements (list): List of element IDs (Required)
+                element_type (str): Element type - "FRAME", "PLANAR", "SOLID_FACE", "SOLID_NODE" (Required)
+                boundary_type (str): Boundary type - "LINEAR", "COMP", "TENS", "MULTI" (Required)
+                direction (int): Direction 0-7 (0=Normal+, 1=Normal-, 2-7=UCS directions) (Required)
+                subgrade (float): Modulus of subgrade reaction (Required)
+                length (float): Length of elastic link (Required)
+                group (str, optional): Boundary group name. Defaults to ""
+                face (int, optional): Face number 1-6 for SOLID_FACE type. Defaults to None
+                width (float, optional): Width for FRAME type. Defaults to None
+                phi (float, optional): Limit strength for MULTI type. Defaults to None
+
+            Examples:
+                # Linear elastic link on frame elements
+                Boundary.SurfaceSpring.to_elastic_link([61,62,63], "FRAME", "LINEAR",
+                    direction=7, subgrade=5000, length=0.5, width=10)
+
+                # Compression-only elastic link on planar elements
+                Boundary.SurfaceSpring.to_elastic_link([1,2,3], "PLANAR", "COMP",
+                    direction=7, subgrade=5000, length=0.5)
+
+                # Multi-linear elastic link on solid face
+                Boundary.SurfaceSpring.to_elastic_link([71,72,73], "SOLID_FACE", "MULTI",
+                    direction=7, subgrade=5000, length=0.5, phi=500, face=1)
+            """
+
+            # Validate element type
+            if element_type not in ("FRAME", "PLANAR", "SOLID_FACE", "SOLID_NODE"):
+                element_type = "PLANAR"
+
+            # Validate boundary type
+            if boundary_type not in ("LINEAR", "COMP", "TENS", "MULTI"):
+                boundary_type = "LINEAR"
+
+            # Build the JSON payload
+            argument = {
+                "CONVERT_TO": "ELASTIC_LINK",
+                "GROUP_NAME": group,
+                "NODE_ELEMS": {"KEYS": elements},
+                "ELEMENT": {"TYPE": element_type},
+                "BOUNDARY": {
+                    "TYPE": boundary_type,
+                    "DIR": direction,
+                    "SUBGRADE": subgrade,
+                    "LENGTH": length
+                }
+            }
+
+            # Add element type-specific parameters
+            if element_type == "FRAME" and width is not None:
+                argument["ELEMENT"]["WIDTH"] = width
+            if element_type == "SOLID_FACE" and face is not None:
+                argument["ELEMENT"]["FACE"] = face
+
+            # Add MULTI-specific parameter
+            if boundary_type == "MULTI" and phi is not None:
+                argument["BOUNDARY"]["PHU"] = phi
+
+            return MidasAPI("POST", "/ope/SSPS", {"Argument": argument})
